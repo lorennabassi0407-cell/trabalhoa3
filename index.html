@@ -1,0 +1,902 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Biblioteca Vintage 3D</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    overflow: hidden;
+    background: #160d08;
+    font-family: Georgia, serif;
+}
+
+#inicio {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: linear-gradient(#160d08bb,#160d08ed),
+    url("https://images.unsplash.com/photo-1507842217343-583bb7270b66?w=1600");
+    background-size: cover;
+    background-position: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: #ead2a9;
+}
+
+.conteudo {
+    padding: 45px;
+    max-width: 600px;
+    background: #24160fef;
+    border: 2px solid #9c7545;
+    outline: 1px solid #c6a16b;
+    outline-offset: 7px;
+}
+
+h1 {
+    font-size: 45px;
+    color: #cba36c;
+    font-weight: normal;
+    margin-bottom: 20px;
+}
+
+#inicio p {
+    line-height: 1.8;
+    margin-bottom: 25px;
+}
+
+button {
+    padding: 14px 30px;
+    background: #80552f;
+    border: 1px solid #c39a60;
+    color: #f7e6c9;
+    font-family: Georgia;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #a67a48;
+}
+
+#instrucoes {
+    display: none;
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    z-index: 3;
+    background: #1d130ee8;
+    border: 1px solid #957046;
+    padding: 14px;
+    color: #e9d5b5;
+    font: 13px Arial;
+    line-height: 1.8;
+}
+
+#titulo {
+    position: fixed;
+    top: 20px;
+    width: 100%;
+    text-align: center;
+    color: #d7b47d;
+    letter-spacing: 5px;
+    font-size: 13px;
+    z-index: 3;
+    pointer-events: none;
+}
+
+#ponto {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 8px;
+    height: 8px;
+    border: 1px solid #f5e3c3;
+    border-radius: 50%;
+    transform: translate(-50%,-50%);
+    z-index: 3;
+    pointer-events: none;
+}
+
+#modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #000c;
+    z-index: 20;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.caixa {
+    background: #28180f;
+    color: #ead7b8;
+    border: 3px double #b08a56;
+    max-width: 500px;
+    padding: 38px;
+    text-align: center;
+}
+
+.caixa h2 {
+    color: #d1a66b;
+    margin-bottom: 20px;
+}
+
+.caixa p {
+    line-height: 1.8;
+    margin-bottom: 25px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="inicio">
+    <div class="conteudo">
+        <h1>Biblioteca Vintage</h1>
+        <p>
+            Entre em um ambiente onde cada livro
+            guarda uma história e cada detalhe
+            preserva a beleza da literatura.
+        </p>
+        <button id="entrar">ENTRAR NA BIBLIOTECA</button>
+    </div>
+</div>
+
+<div id="titulo">BIBLIOTECA • EXPOSIÇÃO LITERÁRIA</div>
+<div id="ponto"></div>
+
+<div id="instrucoes">
+    W A S D — Caminhar<br>
+    Mouse — Olhar ao redor<br>
+    Clique mirando no quadro — Ver obra<br>
+    ESC — Liberar o mouse
+</div>
+
+<div id="modal">
+    <div class="caixa">
+        <h2 id="nome"></h2>
+        <p id="descricao"></p>
+        <button id="voltar">VOLTAR À BIBLIOTECA</button>
+    </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+
+import * as THREE from "three";
+
+// CENA PRINCIPAL
+
+const scene = new THREE.Scene();
+
+scene.background = new THREE.Color(0x170d07);
+scene.fog = new THREE.Fog(0x170d07, 13, 29);
+
+const camera = new THREE.PerspectiveCamera(
+    75,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    100
+);
+
+camera.position.set(0,1.65,6);
+
+const renderer = new THREE.WebGLRenderer({
+    antialias:true
+});
+
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+
+document.body.appendChild(renderer.domElement);
+
+// CONTROLES
+
+let locked = false;
+let yaw = 0;
+let pitch = 0;
+
+const keys = {};
+
+document.getElementById("entrar").onclick = () => {
+    renderer.domElement.requestPointerLock();
+};
+
+document.addEventListener("pointerlockchange", () => {
+    locked = document.pointerLockElement === renderer.domElement;
+
+    document.getElementById("inicio").style.display =
+        locked ? "none" : "flex";
+
+    document.getElementById("instrucoes").style.display =
+        locked ? "block" : "none";
+});
+
+document.addEventListener("mousemove", e => {
+    if(!locked) return;
+
+    yaw -= e.movementX * 0.002;
+    pitch -= e.movementY * 0.002;
+
+    pitch = THREE.MathUtils.clamp(pitch,-1.3,1.3);
+});
+
+document.addEventListener("keydown", e => keys[e.code] = true);
+document.addEventListener("keyup", e => keys[e.code] = false);
+
+// MATERIAIS VINTAGE
+
+function mat(c, roughness=.9) {
+    return new THREE.MeshStandardMaterial({
+        color:c,
+        roughness:roughness
+    });
+}
+
+const madeira = mat(0x49301c);
+const madeiraEscura = mat(0x211209);
+const madeiraClara = mat(0x765034);
+const parede = mat(0x38251a);
+
+const dourado = new THREE.MeshStandardMaterial({
+    color:0xb18a50,
+    metalness:.65,
+    roughness:.35
+});
+
+const bronze = new THREE.MeshStandardMaterial({
+    color:0x75502b,
+    metalness:.7,
+    roughness:.4
+});
+
+const couro = mat(0x463021);
+const piso = mat(0x50351f);
+
+// ILUMINAÇÃO
+
+scene.add(new THREE.HemisphereLight(0xffd29a,0x1b0e07,.75));
+scene.add(new THREE.AmbientLight(0xffc080,.3));
+
+// FUNÇÃO PARA CRIAR OBJETOS
+
+function caixa(w,h,d,material,x,y,z) {
+    const obj = new THREE.Mesh(
+        new THREE.BoxGeometry(w,h,d),
+        material
+    );
+
+    obj.position.set(x,y,z);
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+
+    scene.add(obj);
+    return obj;
+}
+
+// ESTRUTURA DA BIBLIOTECA
+
+caixa(18,.3,18,piso,0,-.15,0);
+caixa(18,.3,18,madeiraEscura,0,4.2,0);
+
+caixa(18,4.2,.25,parede,0,1.95,-9);
+caixa(18,4.2,.25,parede,0,1.95,9);
+
+caixa(.25,4.2,18,parede,-9,1.95,0);
+caixa(.25,4.2,18,parede,9,1.95,0);
+
+// PAINÉIS DE MADEIRA
+
+for(let x=-8;x<=8;x+=2) {
+    caixa(.09,3.8,.08,madeiraClara,x,1.9,-8.82);
+    caixa(.09,3.8,.08,madeiraClara,x,1.9,8.82);
+}
+
+for(let z=-8;z<=8;z+=2) {
+    caixa(.08,3.8,.09,madeiraClara,-8.82,1.9,z);
+    caixa(.08,3.8,.09,madeiraClara,8.82,1.9,z);
+}
+
+// MOLDURAS DECORATIVAS
+
+for(let y of [.45,3.8]) {
+    caixa(18,.08,.08,dourado,0,y,-8.8);
+    caixa(18,.08,.08,dourado,0,y,8.8);
+    caixa(.08,.08,18,dourado,-8.8,y,0);
+    caixa(.08,.08,18,dourado,8.8,y,0);
+}
+
+// TAPETE PERSA
+
+caixa(5,.04,9,mat(0x572d22),0,.03,0);
+
+for(let z=-4;z<=4;z+=.35) {
+    caixa(4.8,.015,.025,dourado,0,.06,z);
+}
+
+for(let x=-2.3;x<=2.3;x+=.35) {
+    caixa(.025,.015,8.8,dourado,x,.06,0);
+}
+
+// ESTANTES ANTIGAS
+
+function estante(x,z,rotacao=0) {
+    const grupo = new THREE.Group();
+
+    const fundo = new THREE.Mesh(
+        new THREE.BoxGeometry(3.3,3.4,.25),
+        madeiraEscura
+    );
+
+    grupo.add(fundo);
+
+    for(let y=-1.35;y<=1.35;y+=.65) {
+        const prateleira = new THREE.Mesh(
+            new THREE.BoxGeometry(3.5,.13,.65),
+            madeira
+        );
+
+        prateleira.position.set(0,y,.3);
+        grupo.add(prateleira);
+    }
+
+    const cores = [
+        0x633326,0x31483b,0x80613b,
+        0x292e40,0x755036,0x47352a,0x8b754c
+    ];
+
+    for(let linha=0;linha<5;linha++) {
+        let pos=-1.4;
+
+        while(pos<1.35) {
+            const largura=.13+Math.random()*.13;
+            const altura=.42+Math.random()*.18;
+
+            const livro = new THREE.Mesh(
+                new THREE.BoxGeometry(largura,altura,.3),
+                mat(cores[Math.floor(Math.random()*cores.length)])
+            );
+
+            livro.position.set(
+                pos+largura/2,
+                -1.05+linha*.65+altura/2,
+                .32
+            );
+
+            grupo.add(livro);
+            pos+=largura+.035;
+        }
+    }
+
+    grupo.position.set(x,1.8,z);
+    grupo.rotation.y=rotacao;
+    scene.add(grupo);
+}
+
+estante(-7.5,-3,Math.PI/2);
+estante(-7.5,2,Math.PI/2);
+estante(7.5,-3,-Math.PI/2);
+estante(7.5,2,-Math.PI/2);
+estante(0,-8.3,0);
+
+// ESCADA MÓVEL DE BIBLIOTECA
+
+function criarEscadaBiblioteca(x,z) {
+    const madeiraEscada=mat(0x70482c);
+
+    const metalEscada=new THREE.MeshStandardMaterial({
+        color:0x8b713f,
+        metalness:.72,
+        roughness:.32
+    });
+
+    // Trilho metálico superior
+    caixa(6.2,.09,.10,metalEscada,x,3.55,z+.52);
+
+    // Laterais inclinadas
+    const lateral1=caixa(.13,3.15,.14,madeiraEscada,
+        x-.48,1.65,z+.72);
+
+    const lateral2=caixa(.13,3.15,.14,madeiraEscada,
+        x+.48,1.65,z+.72);
+
+    lateral1.rotation.z=-.13;
+    lateral2.rotation.z=-.13;
+
+    // Degraus
+    for(let y=.55;y<=2.9;y+=.48) {
+        const degrau=caixa(1.02,.11,.18,madeiraEscada,
+            x,y,z+.78);
+
+        degrau.rotation.z=-.13;
+    }
+
+    // Rodinhas e suportes
+    for(const dx of [-.48,.48]) {
+        const roda=new THREE.Mesh(
+            new THREE.CylinderGeometry(.11,.11,.09,20),
+            metalEscada
+        );
+
+        roda.rotation.z=Math.PI/2;
+        roda.position.set(x+dx,.13,z+.78);
+        scene.add(roda);
+
+        caixa(.07,.42,.07,metalEscada,x+dx,3.32,z+.52);
+    }
+}
+
+criarEscadaBiblioteca(0,-7.85);
+
+// ABAJURES DE MESA
+
+function criarAbajurMesa(x,z) {
+    const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(.19,.24,.09,24),
+        bronze
+    );
+
+    base.position.set(x,1.16,z);
+    scene.add(base);
+
+    const haste = new THREE.Mesh(
+        new THREE.CylinderGeometry(.035,.05,.34,16),
+        bronze
+    );
+
+    haste.position.set(x,1.37,z);
+    scene.add(haste);
+
+    const verdeAbajur = new THREE.MeshStandardMaterial({
+        color:0x31513b,
+        roughness:.55,
+        metalness:.08,
+        side:THREE.DoubleSide
+    });
+
+    const cupula = new THREE.Mesh(
+        new THREE.CylinderGeometry(.18,.39,.27,24,1,true),
+        verdeAbajur
+    );
+
+    cupula.position.set(x,1.66,z);
+    scene.add(cupula);
+
+    const borda = new THREE.Mesh(
+        new THREE.TorusGeometry(.385,.025,8,32),
+        dourado
+    );
+
+    borda.rotation.x=Math.PI/2;
+    borda.position.set(x,1.525,z);
+    scene.add(borda);
+
+    const lampada = new THREE.Mesh(
+        new THREE.SphereGeometry(.075,16,16),
+        new THREE.MeshStandardMaterial({
+            color:0xffd99a,
+            emissive:0xffb84d,
+            emissiveIntensity:1.8
+        })
+    );
+
+    lampada.position.set(x,1.49,z);
+    scene.add(lampada);
+
+    const luz = new THREE.PointLight(0xffc477,5,4,2);
+    luz.position.set(x,1.48,z);
+    scene.add(luz);
+}
+
+// MESAS E CADEIRAS
+
+function criarMesaLeitura(x,z) {
+    // Tampo e estrutura
+    caixa(3.4,.18,1.45,madeira,x,.98,z);
+    caixa(3.25,.10,1.30,madeiraEscura,x,.84,z);
+
+    // Pés da mesa
+    for(const dx of [-1.42,1.42]) {
+        for(const dz of [-.53,.53]) {
+            caixa(.16,.82,.16,madeiraEscura,
+                x+dx,.41,z+dz);
+
+            caixa(.22,.09,.22,dourado,
+                x+dx,.08,z+dz);
+        }
+    }
+
+    // Abajur no centro
+    criarAbajurMesa(x,z);
+
+    // Livros sobre a mesa
+    const coresLivros=[0x6d3325,0x314b3c,0x8a6942];
+
+    for(let i=0;i<3;i++) {
+        const livro=caixa(
+            .48,.09,.34,mat(coresLivros[i]),
+            x-.95+i*.48,1.12,z+.35
+        );
+
+        livro.rotation.y=(i-1)*.08;
+    }
+
+    // Cadeiras dos dois lados
+    for(const lado of [-1,1]) {
+        for(let i=-1;i<=1;i++) {
+            const cx=x+i*1.05;
+            const cz=z+lado*1.18;
+
+            caixa(.72,.16,.72,couro,cx,.52,cz);
+
+            caixa(.72,.78,.14,madeiraEscura,
+                cx,.91,cz+lado*.30);
+
+            caixa(.58,.52,.045,couro,
+                cx,.94,cz+lado*.39);
+
+            for(const px of [-.27,.27]) {
+                for(const pz of [-.27,.27]) {
+                    caixa(.09,.48,.09,madeiraEscura,
+                        cx+px,.24,cz+pz);
+                }
+            }
+        }
+    }
+}
+
+// QUATRO MESAS NO SALÃO
+
+criarMesaLeitura(-3.1,-1.0);
+criarMesaLeitura(3.1,-1.0);
+criarMesaLeitura(-3.1,3.7);
+criarMesaLeitura(3.1,3.7);
+
+// POLTRONAS DE COURO
+
+function poltrona(x,z) {
+    caixa(1.3,.5,.9,couro,x,.6,z);
+    caixa(1.3,.9,.22,couro,x,1.05,z-.4);
+
+    for(let dx of [-.55,.55]) {
+        caixa(.15,.65,.9,madeiraEscura,x+dx,.65,z);
+    }
+
+    for(let dx of [-.5,.5]) {
+        for(let dz of [-.3,.3]) {
+            caixa(.12,.45,.12,madeiraEscura,
+                x+dx,.23,z+dz);
+        }
+    }
+}
+
+// LUMINÁRIAS ANTIGAS
+
+function luminaria(x,z) {
+    const luz = new THREE.PointLight(
+        0xffbd70,22,8,2
+    );
+
+    luz.position.set(x,3.65,z);
+    scene.add(luz);
+
+    caixa(.12,1,.12,bronze,x,3.1,z);
+
+    const cupula = new THREE.Mesh(
+        new THREE.CylinderGeometry(.25,.42,.22,24),
+        dourado
+    );
+
+    cupula.position.set(x,3.8,z);
+    scene.add(cupula);
+}
+
+luminaria(-5,1);
+luminaria(0,1);
+luminaria(5,1);
+
+// QUADROS DA EXPOSIÇÃO
+
+const obras = [
+{
+    nome: "O Chapéu da Imaginação",
+    descricao: "Arte inspirada em Alice no País das Maravilhas, representada pelo icônico chapéu do Chapeleiro Maluco."
+},
+{
+    nome: "Meu Precioso",
+    descricao: "Arte inspirada em O Hobbit, representada por Gollum e sua ligação com o precioso anel."
+},
+{
+    nome: "Hoje o Prato é Gaivota",
+    descricao: "Arte inspirada em O Jantar Secreto. A gaivota representa o trocadilho com a carne de gaivota presente na proposta da obra."
+},
+{
+    nome: "Entre o Amor e o Rock",
+    descricao: "Arte inspirada no livro Se Não Eu, Quem Vai Fazer Você Feliz?, que conta a história de Grazon e Chorão e sua trajetória ligada ao Charlie Brown Jr."
+}
+];
+
+// QUADROS COM FOTOGRAFIAS DA PASTA ASSETS
+
+const quadros = [];
+
+const carregadorFotos = new THREE.TextureLoader();
+
+const imagensExposicao = [
+    "assets/Trabalhos A3/foto1.jpeg",
+    "assets/Trabalhos A3/foto2.jpeg",
+    "assets/Trabalhos A3/foto3.jpeg",
+    "assets/Trabalhos A3/foto4.jpeg"
+];
+
+const texturasFotos = imagensExposicao.map((caminho) => {
+    const textura = carregadorFotos.load(
+        caminho,
+        () => {
+            textura.colorSpace = THREE.SRGBColorSpace;
+            textura.needsUpdate = true;
+        },
+        undefined,
+        () => {
+            console.error("Não foi possível carregar a imagem:", caminho);
+        }
+    );
+
+    return textura;
+});
+
+function criarQuadro(x,y,z,rotacao,indice) {
+    const grupo = new THREE.Group();
+
+    // Moldura externa
+    const moldura = new THREE.Mesh(
+        new THREE.BoxGeometry(2.3,1.8,.22),
+        dourado
+    );
+
+    grupo.add(moldura);
+
+    // Moldura interna
+    const interna = new THREE.Mesh(
+        new THREE.BoxGeometry(2.05,1.55,.08),
+        madeiraEscura
+    );
+
+    interna.position.z=-.13;
+    grupo.add(interna);
+
+    // FOTOGRAFIA DA PASTA ASSETS
+    const materialFoto = new THREE.MeshBasicMaterial({
+        map:texturasFotos[indice],
+        side:THREE.DoubleSide
+    });
+
+    const fotografia = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.88,1.38),
+        materialFoto
+    );
+
+    fotografia.position.z=.12;
+    grupo.add(fotografia);
+
+    grupo.position.set(x,y,z);
+    grupo.rotation.y=rotacao;
+
+    scene.add(grupo);
+    quadros.push(grupo);
+
+    // PLACA DE IDENTIFICAÇÃO
+
+    const placa = new THREE.Mesh(
+        new THREE.BoxGeometry(1.7,.3,.08),
+        madeiraEscura
+    );
+
+    placa.position.set(x,1.2,z);
+    placa.rotation.y=rotacao;
+    scene.add(placa);
+
+    // NOME DA OBRA DENTRO DA PLACA MARROM
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    canvas.height = 128;
+
+    const ctx = canvas.getContext("2d");
+
+    ctx.clearRect(0,0,1024,128);
+    ctx.fillStyle = "#e3c18d";
+    ctx.font = "bold 42px Georgia";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    ctx.fillText(
+        obras[indice].nome,
+        512,
+        64,
+        980
+    );
+
+    const texturaTexto = new THREE.CanvasTexture(canvas);
+    texturaTexto.colorSpace = THREE.SRGBColorSpace;
+
+    const materialTexto = new THREE.MeshBasicMaterial({
+        map: texturaTexto,
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false
+    });
+
+    const textoPlaca = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.58,.22),
+        materialTexto
+    );
+
+    textoPlaca.position.set(
+        x + Math.sin(rotacao)*.046,
+        1.2,
+        z + Math.cos(rotacao)*.046
+    );
+
+    textoPlaca.rotation.y=rotacao;
+    scene.add(textoPlaca);
+
+    // Iluminação individual
+    const spot = new THREE.SpotLight(
+        0xffd28c,65,9,Math.PI/5,.5,1
+    );
+
+    spot.position.set(
+        x,
+        3.7,
+        z+(rotacao===0?1.5:0)
+    );
+
+    spot.target.position.set(x,y,z);
+
+    scene.add(spot);
+    scene.add(spot.target);
+
+    spot.castShadow=true;
+}
+
+// QUADROS NAS PAREDES
+
+criarQuadro(-4.5,2.4,-8.78,0,0);
+criarQuadro(4.5,2.4,-8.78,0,1);
+
+criarQuadro(-8.78,2.4,0,Math.PI/2,2);
+criarQuadro(8.78,2.4,0,-Math.PI/2,3);
+
+// INTERAÇÃO COM OS QUADROS
+
+const raycaster = new THREE.Raycaster();
+const centro = new THREE.Vector2(0,0);
+
+function abrirObra(indice) {
+    document.exitPointerLock();
+
+    document.getElementById("nome").innerText =
+        obras[indice].nome;
+
+    document.getElementById("descricao").innerText =
+        obras[indice].descricao;
+
+    document.getElementById("modal").style.display="flex";
+}
+
+function verificarQuadro() {
+    raycaster.setFromCamera(centro,camera);
+
+    const hits=raycaster.intersectObjects(quadros,true);
+
+    if(hits.length>0) {
+        let objeto=hits[0].object;
+
+        while(objeto && !quadros.includes(objeto)) {
+            objeto=objeto.parent;
+        }
+
+        if(objeto) {
+            abrirObra(quadros.indexOf(objeto));
+        }
+    }
+}
+
+document.addEventListener("click",() => {
+    if(locked) verificarQuadro();
+});
+
+document.getElementById("voltar").onclick=() => {
+    document.getElementById("modal").style.display="none";
+    renderer.domElement.requestPointerLock();
+};
+
+// MOVIMENTAÇÃO
+
+const direcao = new THREE.Vector3();
+const direita = new THREE.Vector3();
+
+function animar() {
+    requestAnimationFrame(animar);
+
+    if(locked) {
+        camera.rotation.order="YXZ";
+        camera.rotation.y=yaw;
+        camera.rotation.x=pitch;
+
+        const velocidade=.075;
+
+        direcao.set(
+            -Math.sin(yaw),0,-Math.cos(yaw)
+        );
+
+        direita.set(
+            Math.cos(yaw),0,-Math.sin(yaw)
+        );
+
+        if(keys.KeyW || keys.ArrowUp)
+            camera.position.addScaledVector(direcao,velocidade);
+
+        if(keys.KeyS || keys.ArrowDown)
+            camera.position.addScaledVector(direcao,-velocidade);
+
+        if(keys.KeyD || keys.ArrowRight)
+            camera.position.addScaledVector(direita,velocidade);
+
+        if(keys.KeyA || keys.ArrowLeft)
+            camera.position.addScaledVector(direita,-velocidade);
+
+        camera.position.x=THREE.MathUtils.clamp(
+            camera.position.x,-8,8
+        );
+
+        camera.position.z=THREE.MathUtils.clamp(
+            camera.position.z,-8,8
+        );
+
+        camera.position.y=1.65;
+    }
+
+    renderer.render(scene,camera);
+}
+
+animar();
+
+// AJUSTE DA TELA
+
+window.addEventListener("resize",() => {
+    camera.aspect=window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+
+    renderer.setSize(
+        window.innerWidth,
+        window.innerHeight
+    );
+});
+
+</script>
+</body>
+</html>
